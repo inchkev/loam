@@ -40,3 +40,5 @@ fn main() -> Result<()> {
 }
 
 // todos:
+// - resource preloading filters
+// - configurable subpage structure over index -> post[]
