@@ -1,6 +1,6 @@
 # (required) The absolute URL of the published site including the protocol,
 # host, path, and a trailing slash.
-base_url = "https://p.kevin.garden/"
+base_url = "https://inchkev.github.io/loam/"
 
 # (required) Site title.
 title = "loam"
