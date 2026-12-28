@@ -1,0 +1,33 @@
+# (required) The absolute URL of the published site including the protocol,
+# host, path, and a trailing slash.
+base_url = "https://p.kevin.garden/"
+
+# (required) Site title.
+title = "loam"
+
+# (required) Site author.
+author = "Kevin N. Chen"
+
+# Time zone. Optional, defaults to UTC0.
+# Must be a valid IANA time zone name / tz identifier / zoneinfo name.
+time_zone = "America/New_York"
+
+# When set to "true", generates draft pages as well.
+include_drafts = false
+
+# When set to "true", pretty-prints the JSON string in state-cache.json.
+pretty_print_state_cache = false
+
+# When set to "true", generates a robots.txt at /robots.txt.
+enable_robots_txt = true
+
+# When set to "true", generates a sitemap at /sitemap.xml.
+generate_sitemap = true
+
+# When set to "true", generates an Atom feed at /atom.xml.
+generate_atom_feed = false
+
+# When set to "true", minifies static files of that file type.
+[minify]
+js = true
+css = true

@@ -1,0 +1,11 @@
+{% extends "_header.html" %}
+{% block url %}404.html{% endblock url %}
+{% block meta %}
+  <meta name="robots" content="noindex">
+{%- endblock meta %}
+{% block content -%}
+  <main>
+    <h1>404</h1>
+    <p>this file either doesn't exist, or once existed but was since renamed, moved, or deleted.</p>
+  </main>
+{%- endblock content %}
