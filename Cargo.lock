@@ -193,44 +193,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "blog"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64",
- "caseless",
- "chrono",
- "chrono-tz",
- "clap",
- "digest-io",
- "glob",
- "gray_matter",
- "imagesize",
- "kuchikiki",
- "lightningcss",
- "markdown",
- "markup5ever",
- "oxc_allocator",
- "oxc_codegen",
- "oxc_minifier",
- "oxc_parser",
- "oxc_span",
- "rayon",
- "regex",
- "serde",
- "serde_json",
- "serde_path_to_error",
- "serde_with",
- "sha2",
- "slug_intl",
- "syntect",
- "tera",
- "tera-contrib",
- "toml",
- "url",
-]
-
-[[package]]
 name = "bs58"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1686,6 +1648,44 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
+
+[[package]]
+name = "loam"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "caseless",
+ "chrono",
+ "chrono-tz",
+ "clap",
+ "digest-io",
+ "glob",
+ "gray_matter",
+ "imagesize",
+ "kuchikiki",
+ "lightningcss",
+ "markdown",
+ "markup5ever",
+ "oxc_allocator",
+ "oxc_codegen",
+ "oxc_minifier",
+ "oxc_parser",
+ "oxc_span",
+ "rayon",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "serde_with",
+ "sha2",
+ "slug_intl",
+ "syntect",
+ "tera",
+ "tera-contrib",
+ "toml",
+ "url",
+]
 
 [[package]]
 name = "lock_api"
