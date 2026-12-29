@@ -1,5 +1,5 @@
 ---
-title: Notes on template structure
+title: Template structure (draft)
 description:
 date: 2026-12-08
 updated:

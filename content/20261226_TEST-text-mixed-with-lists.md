@@ -1,5 +1,5 @@
 ---
-title: Notes on text mixed with lists
+title: Text mixed with lists (draft)
 description:
 date: 2026-12-26
 updated:

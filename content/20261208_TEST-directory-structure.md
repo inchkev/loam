@@ -1,5 +1,5 @@
 ---
-title: Notes on directory structure
+title: Directory structure (draft)
 description:
 date: 2026-12-08
 updated:

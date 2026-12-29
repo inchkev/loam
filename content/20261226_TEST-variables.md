@@ -1,5 +1,5 @@
 ---
-title: Notes on variables
+title: Variables (notes)
 description:
 date: 2026-12-26
 updated:
