@@ -50,12 +50,10 @@ impl Config {
             .domain()
             .ok_or_else(|| anyhow!("config: base_url \"{}\" has no domain", config.base_url))?
             .clone_into(&mut config.domain);
-        let base_url = &base_url_raw[..Position::AfterPath];
-        config.base_url = if base_url.ends_with('/') {
-            base_url.to_owned()
-        } else {
-            format!("{base_url}/")
-        };
+        // strip trailing slash from base url if present
+        base_url_raw[..Position::AfterPath]
+            .trim_end_matches('/')
+            .clone_into(&mut config.base_url);
         Ok(config)
     }
 }
