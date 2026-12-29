@@ -19,6 +19,7 @@ fn try_get_slug_from_path<P: AsRef<Path>>(path: P) -> Option<String> {
 #[derive(Debug, Deserialize)]
 pub struct PageFrontMatter {
     title: Option<Box<str>>,
+    description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
     slug: Option<Box<str>>,
@@ -43,6 +44,7 @@ pub struct Page {
     slug: Box<str>,
     content: Option<Box<str>>,
     title: Option<Box<str>>,
+    description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
     has_code_block: bool,
@@ -70,6 +72,7 @@ impl Page {
             slug: slug.into(),
             content: None,
             title: front_matter.title,
+            description: front_matter.description,
             date: front_matter.date,
             updated: front_matter.updated,
             has_code_block: false,
@@ -94,16 +97,7 @@ impl Page {
 
     pub fn parbake(&self, tera: &Tera) -> Result<String> {
         let mut context = Context::new();
-        context.insert("content", &self.content);
-        context.insert("slug", &self.slug);
-        context.insert("title", &self.title);
-        context.insert("date", &self.date);
-        context.insert("updated", &self.updated);
-        context.insert("has_code_block", &self.has_code_block);
-        context.insert("draft", &self.draft);
-        for (k, v) in &self.extra {
-            context.insert(k.to_string(), v);
-        }
+        context.insert("page", self);
         Ok(tera.render("page.html", &context)?)
     }
 }
@@ -113,6 +107,7 @@ impl From<Page> for PartialPage {
         Self {
             slug: page.slug,
             title: page.title,
+            description: page.description,
             date: page.date,
             updated: page.updated,
             draft: page.draft,
@@ -125,6 +120,7 @@ impl From<Page> for PartialPage {
 pub struct PartialPage {
     slug: Box<str>,
     title: Option<Box<str>>,
+    description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
     draft: bool,

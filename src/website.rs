@@ -557,7 +557,7 @@ impl Website {
 
     fn bake_404(&self) -> Result<()> {
         let mut context = Context::new();
-        context.insert("title", "404");
+        context.insert("page", &serde_json::json!({"title": "404"}));
         let rendered = match self.tera.render("404.html", &context) {
             Ok(r) => r,
             Err(e) => {

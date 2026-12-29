@@ -1,11 +1,11 @@
 {% extends "_header.html" %}
-{% block url %}{{ slug | urlencode }}/{% endblock url %}
+{% block url %}{{ page.slug | urlencode }}/{% endblock url %}
 {% block og_type %}article{% endblock og_type %}
 {% block content -%}
   <main>
     <article>
-      <h1>{{ title | default(value=slug, boolean=true) }}</h1>
-      {{ content | safe }}
+      <h1>{{ page.title | default(value=page.slug, boolean=true) }}</h1>
+      {{ page.content | safe }}
     </article>
   </main>
 {%- endblock content %}
