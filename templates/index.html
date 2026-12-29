@@ -1,10 +1,11 @@
 {% extends "_header.html" %}
+{% block url %}/{% endblock url %}
 {% block content -%}
   <main>
     <h1>{{ site.title }}</h1>
     <ul>
       {%- for page in pages %}
-      <li><a href="{{ page.slug | urlencode }}/">{{ page.title | default(value=page.slug, boolean=true) }}</a></li>
+      <li><a href="{{ page.path | urlencode }}">{{ page.title | default(value=page.slug, boolean=true) }}</a></li>
       {%- endfor %}
     </ul>
   </main>

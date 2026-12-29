@@ -19,7 +19,7 @@
   <entry>
     <title>{{ page.title | default(value=page.slug, boolean=true) }}</title>
     <id>tag:{{ site.domain }},{{ page.date }}:{{ page.slug | urlencode }}</id>
-    <link type="text/html" href="{{ site.base_url }}{{ page.slug | urlencode }}/"/>
+    <link type="text/html" href="{{ site.base_url }}{{ page.path | urlencode }}"/>
     <published>{{ page.date | date(format=rfc3339, timezone=site.time_zone) }}</published>
     <updated>{{ page.updated | default(value=page.date, boolean=true) | date(format=rfc3339, timezone=site.time_zone) }}</updated>
     {%- if page.description %}

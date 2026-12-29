@@ -16,7 +16,7 @@
   </url>
   {%- for page in pages %}
   <url>
-    <loc>{{ site.base_url }}/{{ page.slug | urlencode }}/</loc>
+    <loc>{{ site.base_url }}{{ page.path | urlencode }}</loc>
     {%- if page.date %}
     <lastmod>{{ page.updated | default(value=page.date, boolean=true) }}</lastmod>
     {%- endif %}

@@ -47,6 +47,7 @@ pub struct Page {
     description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
+    path: Box<str>,
     has_code_block: bool,
     draft: bool,
     extra: HashMap<Box<str>, serde_json::Value>,
@@ -69,12 +70,13 @@ impl Page {
             return Err(anyhow!("slug \"{raw_slug}\" is empty after normalization"));
         }
         Ok(Self {
-            slug: slug.into(),
+            slug: slug.clone().into(),
             content: None,
             title: front_matter.title,
             description: front_matter.description,
             date: front_matter.date,
             updated: front_matter.updated,
+            path: format!("/{slug}/").into(),
             has_code_block: false,
             draft: front_matter.draft,
             extra: front_matter.extra,
@@ -83,6 +85,10 @@ impl Page {
 
     pub fn slug(&self) -> &str {
         &self.slug
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
     }
 
     pub fn set_content(&mut self, content: impl Into<Box<str>>) -> &mut Self {
@@ -110,6 +116,7 @@ impl From<Page> for PartialPage {
             description: page.description,
             date: page.date,
             updated: page.updated,
+            path: page.path,
             draft: page.draft,
             extra: page.extra,
         }
@@ -123,6 +130,7 @@ pub struct PartialPage {
     description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
+    path: Box<str>,
     draft: bool,
     #[serde(flatten)]
     extra: HashMap<Box<str>, serde_json::Value>,

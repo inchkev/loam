@@ -7,7 +7,7 @@
   {{- site.title -}}
 {%- endset -%}
 {%- set description %}{{ page?.description | default(value=full_title, boolean=true) }}{%- endset -%}
-{%- set canonical_url -%}{{ site.base_url }}/{% block url %}{% endblock url %}{%- endset -%}
+{%- set canonical_url -%}{{ site.base_url }}{% block url %}{% endblock url %}{%- endset -%}
 <!DOCTYPE html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
 
