@@ -18,7 +18,7 @@ use website::Website;
 
 #[derive(Parser)]
 pub struct Args {
-    /// Fresh build: ignore state cache (do not read or write)
+    /// Fresh build: ignore state cache (deletes if exists)
     #[arg(long)]
     fresh: bool,
 }

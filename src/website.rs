@@ -182,11 +182,11 @@ pub struct Website {
     output_path: PathBuf,
     #[allow(dead_code)]
     theme_path: PathBuf,
+    state_cache_path: PathBuf,
     state_manager: Option<StateManager>,
     shortcode_manager: OnceCell<ShortcodeManager>,
     tera: Tera,
     config: Config,
-    #[allow(dead_code)]
     args: Args,
 }
 
@@ -197,7 +197,7 @@ impl Website {
         args: Args,
     ) -> Result<Self> {
         let base_path = path.as_ref().to_path_buf();
-        let state_path = base_path.join(STATE_CACHE_FILE);
+        let state_cache_path = base_path.join(STATE_CACHE_FILE);
         let content_path = base_path.join(CONTENT_DIR);
         let template_path = base_path.join(TEMPLATE_DIR);
         let static_path = base_path.join(STATIC_DIR);
@@ -210,7 +210,7 @@ impl Website {
             println!("Ignoring state cache...");
             None
         } else {
-            Some(StateManager::from_file(&state_path)?)
+            Some(StateManager::from_file(&state_cache_path)?)
         };
 
         Ok(Self {
@@ -220,6 +220,7 @@ impl Website {
             static_path,
             output_path,
             theme_path,
+            state_cache_path,
             state_manager,
             shortcode_manager: OnceCell::new(),
             tera,
@@ -313,10 +314,38 @@ impl Website {
 
     #[allow(clippy::too_many_lines)]
     pub fn bake(&mut self, build_time: &str) -> Result<()> {
+        // If --fresh, remove the state cache
+        if self.args.fresh {
+            match fs::remove_file(&self.state_cache_path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+            }
+            .with_context(|| format!("cannot remove state cache file {STATE_CACHE_FILE}"))?;
+        }
+        // If state cache doesn't exist, also empty the output directory
+        let state_cache_exists = fs::exists(&self.state_cache_path)?;
+        if !state_cache_exists {
+            if !self.args.fresh {
+                println!("State cache missing, full rebuild required...");
+            }
+            match fs::remove_dir_all(&self.output_path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+            }
+            .with_context(|| {
+                format!(
+                    "cannot remove output directory {}",
+                    self.output_path.display()
+                )
+            })?;
+        }
+
         // Ensure output directory exists
         let output_existed = self.output_path.exists();
         fs::create_dir_all(&self.output_path)?;
-        if !output_existed {
+        if !output_existed && state_cache_exists {
             if let Some(sm) = &mut self.state_manager {
                 println!("Output directory missing, full rebuild required...");
                 sm.reset();
@@ -379,7 +408,7 @@ impl Website {
             for url_path in &sm.get_keys_to_delete() {
                 let delete_path = self.output_path.join(url_path);
                 if let Err(e) = fs::remove_dir_all(&delete_path) {
-                    eprintln!("cannot delete dir {}:\n{e}", delete_path.to_string_lossy());
+                    eprintln!("cannot remove dir {}:\n{e}", delete_path.to_string_lossy());
                     continue;
                 }
                 println!("DELETE {}", delete_path.to_string_lossy());
@@ -389,7 +418,7 @@ impl Website {
         // Phase 3 (parallel):
         // - build pages that need to be rebuilt
         // - write page dir (index.html, copied images)
-        // - delete stale files in page dir
+        // - remove stale files in page dir
         // - collect logs and results
 
         let tera = &self.tera;
@@ -465,7 +494,7 @@ impl Website {
                     {
                         let stale_path = page_dir.join(stale_file);
                         if let Err(e) = fs::remove_file(&stale_path) {
-                            eprintln!("cannot delete stale file {}:\n{e}", stale_path.display());
+                            eprintln!("cannot remove stale file {}:\n{e}", stale_path.display());
                         } else {
                             logs.push(format!("  DELETE {}", stale_path.display()));
                         }
@@ -585,20 +614,20 @@ impl Website {
         let output_path = self.output_path.clone();
         self.copy_static_dir_recursive(Path::new(""), &output_path)?;
 
-        // delete stale static files
+        // remove stale static files
         if let Some(sm) = &self.state_manager {
             let stale_files = sm.get_stale_static_files_in_order_of_deletion();
             for (stale_file, is_file) in stale_files {
                 let stale_path = output_path.join(stale_file);
                 if is_file {
                     if let Err(e) = fs::remove_file(&stale_path) {
-                        eprintln!("cannot delete stale file {}:\n{e}", stale_file.display());
+                        eprintln!("cannot remove stale file {}:\n{e}", stale_file.display());
                     } else {
                         println!("DELETE [static file] {}", stale_file.display());
                     }
                 } else {
                     // empty directory (unless theres a page with the same name)
-                    // try to delete the directory
+                    // try to remove the directory
                     if fs::remove_dir(&stale_path).is_ok() {
                         println!("DELETE [static dir ] {}/", stale_file.display());
                     }
