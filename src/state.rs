@@ -18,6 +18,7 @@ struct WebsiteState {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(rename = "content")]
     content_map: HashMap<String, Checksum>,
+    // index.html TODO: merge with content map
     #[serde(rename = "index")]
     index_checksum: Option<Checksum>,
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -31,8 +32,8 @@ struct WebsiteState {
 impl WebsiteState {
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
         match fs::read_to_string(&path) {
-            Ok(json_data) => Ok(serde_json::from_str::<WebsiteState>(&json_data)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(WebsiteState::default()),
+            Ok(json_data) => Ok(serde_json::from_str::<Self>(&json_data)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
         }
     }
@@ -62,11 +63,6 @@ impl StateManager {
     /// Set a page's checksum for the next build.
     pub fn set_checksum(&mut self, path: String, checksum: Checksum) {
         _ = self.next.content_map.insert(path, checksum);
-    }
-
-    #[allow(dead_code)]
-    pub fn unset_checksum(&mut self, path: &str) {
-        _ = self.next.content_map.remove(path);
     }
 
     /// Returns whether or not the page should be rebuilt, when:
@@ -105,48 +101,38 @@ impl StateManager {
         self.curr.bulk_map != self.next.bulk_map
     }
 
-    fn fast_get_new_file_state_and_check_if_changed<P: AsRef<Path>>(
+    fn fast_get_next_file_state<P: AsRef<Path>>(
         path: P,
-        key: Option<PathBuf>,
-        curr_map: &HashMap<PathBuf, FileState>,
-    ) -> Result<(FileState, bool)> {
+        curr_file_state: Option<&FileState>,
+    ) -> Result<FileState> {
         let path = path.as_ref();
-        // fix this key path pathbuf stuff
-        let key = key.unwrap_or_else(|| path.to_path_buf());
-        if let Some(curr_file_state) = curr_map.get(&key) {
-            let (new_file_state, changed) = curr_file_state.fast_refresh(path)?;
+        if let Some(cfs) = curr_file_state {
+            let (next_file_state, changed) = cfs.fast_refresh(path)?;
             if changed {
                 println!("detected file change (fast): {}", path.display());
             }
-            Ok((new_file_state, changed))
+            Ok(next_file_state)
         } else {
-            Ok((FileState::from_path(path)?, true))
+            Ok(FileState::from_path(path)?)
         }
     }
 
-    fn fast_get_new_file_state_map_and_check_if_changed(
+    fn fast_get_next_file_state_map(
         paths: Vec<PathBuf>,
         curr_map: &HashMap<PathBuf, FileState>,
-    ) -> (HashMap<PathBuf, FileState>, bool) {
-        let mut has_changed = false;
-        let new_map = paths
+    ) -> HashMap<PathBuf, FileState> {
+        paths
             .into_iter()
             .filter_map(|path| {
-                let (new_file_state, has_changed_) =
-                    Self::fast_get_new_file_state_and_check_if_changed(&path, None, curr_map)
-                        .ok()?;
-                has_changed |= has_changed_;
-                Some((path, new_file_state))
+                let next_file_state =
+                    Self::fast_get_next_file_state(&path, curr_map.get(&path)).ok()?;
+                Some((path, next_file_state))
             })
-            .collect::<HashMap<PathBuf, FileState>>();
-        (new_map, has_changed)
+            .collect::<HashMap<PathBuf, FileState>>()
     }
 
-    pub fn fast_set_next_bulk_and_check_if_changed(&mut self, paths: Vec<PathBuf>) -> bool {
-        let (next_bulk_map, has_changed) =
-            Self::fast_get_new_file_state_map_and_check_if_changed(paths, &self.curr.bulk_map);
-        self.next.bulk_map = next_bulk_map;
-        has_changed
+    pub fn fast_set_next_bulk(&mut self, paths: Vec<PathBuf>) {
+        self.next.bulk_map = Self::fast_get_next_file_state_map(paths, &self.curr.bulk_map);
     }
 
     pub fn fast_set_next_static_file_state_and_check_if_changed(
@@ -154,12 +140,10 @@ impl StateManager {
         path: impl AsRef<Path>,
         key: PathBuf,
     ) -> Result<bool> {
-        let (new_file_state, has_changed) = Self::fast_get_new_file_state_and_check_if_changed(
-            path,
-            Some(key.clone()),
-            &self.curr.static_map,
-        )?;
-        self.next.static_map.insert(key, new_file_state);
+        let curr_file_state = self.curr.static_map.get(&key);
+        let next_file_state = Self::fast_get_next_file_state(path, curr_file_state)?;
+        let has_changed = curr_file_state != Some(&next_file_state);
+        self.next.static_map.insert(key, next_file_state);
         Ok(has_changed)
     }
 

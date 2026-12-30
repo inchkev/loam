@@ -363,7 +363,10 @@ impl Website {
             })
             .collect();
         let should_full_rebuild = match &mut self.state_manager {
-            Some(sm) => sm.fast_set_next_bulk_and_check_if_changed(full_rebuild_paths),
+            Some(sm) => {
+                sm.fast_set_next_bulk(full_rebuild_paths);
+                sm.bulk_has_changed()
+            }
             None => true,
         };
         if should_full_rebuild {
