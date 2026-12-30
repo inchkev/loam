@@ -112,6 +112,11 @@ impl Page {
     pub fn checksum(&self) -> Checksum {
         self.checksum
     }
+
+    // -- computed --
+    pub fn output_dir(&self) -> &Path {
+        Path::new(self.url_path.trim_end_matches('/'))
+    }
 }
 
 #[derive(Debug, Serialize)]

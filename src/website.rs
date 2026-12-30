@@ -1,6 +1,6 @@
 use std::cell::OnceCell;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -381,6 +381,7 @@ impl Website {
         // - read file
         // - parse front matter
         // - detect url path conflicts
+
         let all_pages = self.load_content_pages()?;
         for page in all_pages {
             page_bundle.add_page(page);
@@ -390,18 +391,17 @@ impl Website {
 
         // Phase 2 (sequential):
         // - filter only pages that need to be rebuilt
+
         let stale_pages = page_bundle
             .pages()
             .iter()
             .filter(|&page| {
-                let page_url_path = page.url_path();
+                let page_output_dir = page.output_dir();
                 if let Some(sm) = &mut self.state_manager {
-                    let should_rebuild = sm.should_rebuild_content(page_url_path, page.checksum());
-                    if should_rebuild {
-                        // TODO: Remove when we move cleanup after phase 3
-                        sm.set_content_checksum(page_url_path, page.checksum());
-                    } else {
-                        sm.carry_over_content(page_url_path);
+                    let should_rebuild =
+                        sm.should_rebuild_content(page_output_dir, page.checksum());
+                    if !should_rebuild {
+                        sm.carry_over_content(page_output_dir);
                     }
                     should_rebuild
                 } else {
@@ -409,20 +409,6 @@ impl Website {
                 }
             })
             .collect::<Vec<_>>();
-
-        // Delete stale page directories
-        // Run before Phase 3: if a slug changes only in case, the old and new
-        // slugs could be the same directory on a case-insensitive file system.
-        if let Some(sm) = &self.state_manager {
-            for url_path in sm.get_paths_to_delete() {
-                let delete_path = self.output_path.join(url_path);
-                if let Err(e) = fs::remove_dir_all(&delete_path) {
-                    eprintln!("cannot remove dir {}:\n{e}", delete_path.to_string_lossy());
-                    continue;
-                }
-                println!("DELETE {}", delete_path.to_string_lossy());
-            }
-        }
 
         // Phase 3 (parallel):
         // - build pages that need to be rebuilt
@@ -441,25 +427,10 @@ impl Website {
                     let mut logs: Vec<String> = vec![];
 
                     // Create new page directory, or collect existing files for cleanup later
-                    let page_dir = self.output_path.join(page.url_path());
-                    let existing_files: HashSet<OsString> = match fs::read_dir(&page_dir) {
-                        Ok(entries) => entries
-                            .filter_map(std::result::Result::ok)
-                            .map(|entry| entry.file_name())
-                            .filter(|name| name != "index.html")
-                            .collect(),
-                        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                            fs::create_dir(&page_dir).with_context(|| {
-                                format!("cannot create page directory {}", page_dir.display())
-                            })?;
-                            HashSet::new()
-                        }
-                        Err(e) => {
-                            return Err(e).with_context(|| {
-                                format!("cannot read page directory {}", page_dir.display())
-                            });
-                        }
-                    };
+                    let page_dir = self.output_path.join(page.output_dir());
+                    fs::create_dir_all(&page_dir).with_context(|| {
+                        format!("cannot create page directory {}", page_dir.display())
+                    })?;
 
                     // Markdown -> HTML pipeline:
                     // 1. Process shortcodes in markdown.
@@ -487,7 +458,7 @@ impl Website {
                     )
                     .with_context(|| format!("cannot postprocess {}", page.slug()))?;
                     for copied_image in &copied_images {
-                        outputs.push(Path::new(page.url_path()).join(copied_image));
+                        outputs.push(page.output_dir().join(copied_image));
                         logs.push(format!(
                             "  COPY {}",
                             page_dir.join(copied_image).to_string_lossy()
@@ -496,22 +467,9 @@ impl Website {
                     // 5. Create the index.html file!
                     let output_path = page_dir.join("index.html");
                     fs::write(&output_path, postprocessed_rendered_page)?;
-                    outputs.push(Path::new(page.url_path()).join("index.html"));
+                    outputs.push(page.output_dir().join("index.html"));
 
                     logs.push(format!("  WRITE {}", output_path.to_string_lossy()));
-
-                    // Delete leftover (stale) files in the page directory.
-                    for stale_file in
-                        existing_files.difference(&copied_images.into_iter().collect())
-                    {
-                        let stale_path = page_dir.join(stale_file);
-                        if let Err(e) = fs::remove_file(&stale_path) {
-                            eprintln!("cannot remove stale file {}:\n{e}", stale_path.display());
-                        } else {
-                            logs.push(format!("  DELETE {}", stale_path.display()));
-                        }
-                    }
-
                     Ok((page, outputs, logs))
                 })();
 
@@ -522,9 +480,9 @@ impl Website {
         // Set content output and print logs from Phase 3.
         for (page, outputs, logs) in page_build_results {
             if let Some(sm) = &mut self.state_manager {
-                sm.set_content_checksum(page.url_path(), page.checksum());
+                sm.set_content_checksum(page.output_dir(), page.checksum());
                 for output in outputs {
-                    sm.add_content_output(page.url_path(), output);
+                    sm.add_content_output(page.output_dir(), output);
                 }
             }
             for l in &logs {
@@ -562,6 +520,12 @@ impl Website {
 
         // Copy files in static directory
         self.copy_static_files()?;
+
+        // Clean up stale files
+        // TODO: 404.html+index.html could technically be overwritten if they
+        // existed in static/ and then removed. although this is rare, we
+        // should perhaps handle it.
+        self.cleanup();
 
         if self.config.enable_robots_txt {
             let rendered_robots_txt = self.tera.render("robots.txt", &Context::new())?;
@@ -618,7 +582,6 @@ impl Website {
     /// - only copies files that have changed
     /// - overwrites existing files
     /// - continues on individual file errors
-    /// - deletes stale files (deleted) and directories (empty)
     fn copy_static_files(&mut self) -> Result<()> {
         if !self.static_path.exists() {
             return Ok(());
@@ -631,28 +594,6 @@ impl Website {
         }
         let output_path = self.output_path.clone();
         self.copy_static_dir_recursive(Path::new(""), &output_path)?;
-
-        // remove stale static files
-        if let Some(sm) = &self.state_manager {
-            let stale_files = sm.get_stale_static_files_in_order_of_deletion();
-            for (stale_file, is_file) in stale_files {
-                let stale_path = output_path.join(stale_file);
-                if is_file {
-                    if let Err(e) = fs::remove_file(&stale_path) {
-                        eprintln!("cannot remove stale file {}:\n{e}", stale_file.display());
-                    } else {
-                        println!("DELETE [static file] {}", stale_file.display());
-                    }
-                } else {
-                    // empty directory (unless theres a page with the same name)
-                    // try to remove the directory
-                    if fs::remove_dir(&stale_path).is_ok() {
-                        println!("DELETE [static dir ] {}/", stale_file.display());
-                    }
-                }
-            }
-        }
-
         Ok(())
     }
 
@@ -769,5 +710,44 @@ impl Website {
         }
 
         Ok(())
+    }
+
+    /// Clean up stale files.
+    fn cleanup(&self) {
+        let Some(sm) = &self.state_manager else {
+            return;
+        };
+        for path in sm.get_stale_file_paths_in_order_of_deletion() {
+            let path = self.output_path.join(path);
+            let attr = match fs::symlink_metadata(&path) {
+                Ok(attr) => attr,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => {
+                    eprintln!("cannot query metadata for {}:\n{e}", path.display());
+                    continue;
+                }
+            };
+            if attr.is_file() {
+                match fs::remove_file(&path) {
+                    Ok(()) => {
+                        println!("DELETE [file] {}", path.display());
+                    }
+                    Err(e) => {
+                        eprintln!("cannot remove stale file {}:\n{e}", path.display());
+                    }
+                }
+            } else {
+                // directory
+                match fs::remove_dir(&path) {
+                    Ok(()) => {
+                        println!("DELETE [dir ] {}/", path.display());
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => {}
+                    Err(e) => {
+                        eprintln!("cannot remove stale directory {}:\n{e}", path.display());
+                    }
+                }
+            }
+        }
     }
 }
