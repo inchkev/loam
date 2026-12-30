@@ -292,8 +292,8 @@ impl Website {
                     continue;
                 }
             };
-            let page_url_path = page.url_path();
-            match seen_page_url_paths.entry(caseless::default_case_fold_str(page_url_path)) {
+            let page_url_path = page.url_path().to_owned();
+            match seen_page_url_paths.entry(caseless::default_case_fold_str(&page_url_path)) {
                 Entry::Occupied(other) => {
                     eprintln!(
                         "cannot build {}:\nurlpath \"{page_url_path}\" conflicts with urlpath \"{}\" of another page",
@@ -303,7 +303,7 @@ impl Website {
                     continue;
                 }
                 Entry::Vacant(entry) => {
-                    entry.insert(page_url_path.to_string());
+                    entry.insert(page_url_path);
                 }
             }
             all_pages.push(page);
@@ -380,7 +380,7 @@ impl Website {
         // Phase 1 (sequential):
         // - read file
         // - parse front matter
-        // - detect conflicts
+        // - detect url path conflicts
         let all_pages = self.load_content_pages()?;
         for page in all_pages {
             page_bundle.add_page(page);
@@ -393,11 +393,17 @@ impl Website {
         let stale_pages = page_bundle
             .pages()
             .iter()
-            .filter(|page| {
+            .filter(|&page| {
                 let page_url_path = page.url_path();
                 if let Some(sm) = &mut self.state_manager {
-                    sm.set_checksum(page_url_path.to_string(), page.checksum());
-                    sm.should_rebuild(page_url_path)
+                    let should_rebuild = sm.should_rebuild_content(page_url_path, page.checksum());
+                    if should_rebuild {
+                        // TODO: Remove when we move cleanup after phase 3
+                        sm.set_content_checksum(page_url_path, page.checksum());
+                    } else {
+                        sm.carry_over_content(page_url_path);
+                    }
+                    should_rebuild
                 } else {
                     true
                 }
@@ -408,7 +414,7 @@ impl Website {
         // Run before Phase 3: if a slug changes only in case, the old and new
         // slugs could be the same directory on a case-insensitive file system.
         if let Some(sm) = &self.state_manager {
-            for url_path in &sm.get_keys_to_delete() {
+            for url_path in sm.get_paths_to_delete() {
                 let delete_path = self.output_path.join(url_path);
                 if let Err(e) = fs::remove_dir_all(&delete_path) {
                     eprintln!("cannot remove dir {}:\n{e}", delete_path.to_string_lossy());
@@ -427,10 +433,11 @@ impl Website {
         let tera = &self.tera;
         let shortcode_manager = self.shortcode_manager();
 
-        let page_build_logs: Vec<Vec<String>> = stale_pages
+        let page_build_results: Vec<(&Page, Vec<PathBuf>, Vec<String>)> = stale_pages
             .into_par_iter()
-            .map(|page| -> Result<Vec<String>> {
-                let result_inner = (|| -> Result<Vec<String>> {
+            .map(|page| -> Result<(&Page, Vec<PathBuf>, Vec<String>)> {
+                let result_inner = (|| -> Result<(&Page, Vec<PathBuf>, Vec<String>)> {
+                    let mut outputs: Vec<PathBuf> = vec![];
                     let mut logs: Vec<String> = vec![];
 
                     // Create new page directory, or collect existing files for cleanup later
@@ -480,6 +487,7 @@ impl Website {
                     )
                     .with_context(|| format!("cannot postprocess {}", page.slug()))?;
                     for copied_image in &copied_images {
+                        outputs.push(Path::new(page.url_path()).join(copied_image));
                         logs.push(format!(
                             "  COPY {}",
                             page_dir.join(copied_image).to_string_lossy()
@@ -488,6 +496,7 @@ impl Website {
                     // 5. Create the index.html file!
                     let output_path = page_dir.join("index.html");
                     fs::write(&output_path, postprocessed_rendered_page)?;
+                    outputs.push(Path::new(page.url_path()).join("index.html"));
 
                     logs.push(format!("  WRITE {}", output_path.to_string_lossy()));
 
@@ -503,15 +512,21 @@ impl Website {
                         }
                     }
 
-                    Ok(logs)
+                    Ok((page, outputs, logs))
                 })();
 
                 result_inner.with_context(|| format!("cannot build {}", page.slug()))
             })
             .collect::<Result<_>>()?;
 
-        // Print the logs from Phase 3.
-        for logs in page_build_logs {
+        // Set content output and print logs from Phase 3.
+        for (page, outputs, logs) in page_build_results {
+            if let Some(sm) = &mut self.state_manager {
+                sm.set_content_checksum(page.url_path(), page.checksum());
+                for output in outputs {
+                    sm.add_content_output(page.url_path(), output);
+                }
+            }
             for l in &logs {
                 println!("{l}");
             }

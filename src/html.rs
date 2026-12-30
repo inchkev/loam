@@ -37,7 +37,7 @@ pub fn add_dimensions_to_images<P: AsRef<Path>, Q: AsRef<Path>>(
     static_dir: Q,
 ) {
     for img_tag in document.select("img").unwrap() {
-        let src_str = {
+        let src_str_enc = {
             let attributes = img_tag.attributes.borrow();
             let Some(src_str) = attributes.get("src").map(ToOwned::to_owned) else {
                 continue;
@@ -47,7 +47,8 @@ pub fn add_dimensions_to_images<P: AsRef<Path>, Q: AsRef<Path>>(
             }
             src_str
         };
-        let img_path = Path::new(&src_str);
+        let src_str = percent_encoding::percent_decode_str(&src_str_enc).decode_utf8_lossy();
+        let img_path = Path::new(src_str.as_ref());
         let img_path = if img_path.is_absolute() {
             static_dir
                 .as_ref()
@@ -55,8 +56,12 @@ pub fn add_dimensions_to_images<P: AsRef<Path>, Q: AsRef<Path>>(
         } else {
             image_dir.as_ref().join(img_path)
         };
-        let Ok(img_canonical_path) = img_path.canonicalize() else {
-            continue;
+        let img_canonical_path = match img_path.canonicalize() {
+            Ok(path) => path,
+            Err(e) => {
+                eprintln!("cannot find image {}:\n{e}", img_path.display());
+                continue;
+            }
         };
         if let Ok(img_dims) = get_image_dims(img_canonical_path) {
             let mut attributes = img_tag.attributes.borrow_mut();
@@ -119,9 +124,10 @@ pub fn copy_relative_path_images_and_update_image_src<P: AsRef<Path>, Q: AsRef<P
     dest_dir: Q,
 ) -> Result<Vec<OsString>> {
     let mut copied_files = Vec::new();
+    // TODO: skip/fail remote images
 
     for img_tag in document.select("img").unwrap() {
-        let src_str = {
+        let src_str_enc = {
             let attributes = img_tag.attributes.borrow();
             let Some(src_str) = attributes.get("src").map(ToOwned::to_owned) else {
                 continue;
@@ -131,22 +137,35 @@ pub fn copy_relative_path_images_and_update_image_src<P: AsRef<Path>, Q: AsRef<P
             }
             src_str
         };
-        let img_src_path = Path::new(&src_str);
+        let src_str = percent_encoding::percent_decode_str(&src_str_enc).decode_utf8_lossy();
+        let img_src_path = Path::new(src_str.as_ref());
         if img_src_path.is_absolute() {
             continue;
         }
         let Some(img_src_file_name) = img_src_path.file_name() else {
             continue;
         };
-        let Ok(img_canonical_path) = src_dir.as_ref().join(img_src_path).canonicalize() else {
-            continue;
+        let img_path = src_dir.as_ref().join(img_src_path);
+        let img_canonical_path = match img_path.canonicalize() {
+            Ok(path) => path,
+            Err(e) => {
+                eprintln!("cannot find image {}:\n{e}", img_path.display());
+                continue;
+            }
         };
 
         let img_dest = dest_dir.as_ref().join(img_src_file_name);
         fs::copy(&img_canonical_path, &img_dest)?;
         {
             let mut attributes = img_tag.attributes.borrow_mut();
-            attributes.insert("src", img_src_file_name.to_string_lossy().into());
+            // TODO: this is kinda hacky
+            let img_src_file_name_enc = src_str_enc.rsplit('/').next().unwrap();
+            // let img_src_file_name_enc = percent_encoding::utf8_percent_encode(
+            //     &img_src_file_name.to_string_lossy(),
+            //     percent_encoding::NON_ALPHANUMERIC,
+            // )
+            // .to_string();
+            attributes.insert("src", img_src_file_name_enc.into());
         }
         copied_files.push(img_src_file_name.to_os_string());
     }

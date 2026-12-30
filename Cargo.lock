@@ -1672,6 +1672,7 @@ dependencies = [
  "oxc_minifier",
  "oxc_parser",
  "oxc_span",
+ "percent-encoding",
  "rayon",
  "regex",
  "serde",

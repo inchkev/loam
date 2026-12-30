@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -11,13 +11,19 @@ use serde_with::{serde_as, DefaultOnError};
 
 use crate::checksum::Checksum;
 
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
+struct BuildRecord {
+    checksum: Option<Checksum>,
+    outputs: BTreeSet<PathBuf>,
+}
+
 #[serde_as]
 #[derive(Serialize, Deserialize, Default, PartialEq)]
 #[serde(default)]
 struct WebsiteState {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(rename = "content")]
-    content_map: HashMap<String, Checksum>,
+    content_map: HashMap<PathBuf, BuildRecord>,
     // index.html TODO: merge with content map
     #[serde(rename = "index")]
     index_checksum: Option<Checksum>,
@@ -60,31 +66,44 @@ impl StateManager {
         self.curr = WebsiteState::default();
     }
 
+    // TODO: consider merging set_content_checksum and add_content_output
+    // into a single record_content method?
     /// Set a page's checksum for the next build.
-    pub fn set_checksum(&mut self, path: String, checksum: Checksum) {
-        _ = self.next.content_map.insert(path, checksum);
+    pub fn set_content_checksum(&mut self, path: impl Into<PathBuf>, checksum: Checksum) {
+        let entry = self.next.content_map.entry(path.into()).or_default();
+        entry.checksum = Some(checksum);
+    }
+    pub fn add_content_output(
+        &mut self,
+        path: impl Into<PathBuf>,
+        output_path: impl Into<PathBuf>,
+    ) {
+        let entry = self.next.content_map.entry(path.into()).or_default();
+        entry.outputs.insert(output_path.into());
+    }
+    /// Mark a page as unchanged for the next build.
+    pub fn carry_over_content(&mut self, path: impl Into<PathBuf>) {
+        let path = path.into();
+        if let Some(record) = self.curr.content_map.get(&path) {
+            self.next.content_map.insert(path, record.clone());
+        }
     }
 
     /// Returns whether or not the page should be rebuilt, when:
     /// - A full rebuild is required, OR
     /// - The page is new (not in previous state), OR
-    /// - The page's content checksum differs from the previous build.
-    ///
-    /// Must be called after `set_checksum` for the given path.
-    pub fn should_rebuild(&self, path: &str) -> bool {
+    /// - The page's content checksum differs from the previous build's.
+    pub fn should_rebuild_content<P: AsRef<Path>>(&self, path: P, checksum: Checksum) -> bool {
         // Full rebuild if watched files changed
         if self.bulk_has_changed() {
             return true;
         }
         // Rebuild if page is new
-        let Some(prev_checksum) = self.curr.content_map.get(path) else {
+        let Some(prev_record) = self.curr.content_map.get(path.as_ref()) else {
             return true;
         };
         // Rebuild if page has been modified
-        let Some(next_checksum) = self.next.content_map.get(path) else {
-            return true;
-        };
-        prev_checksum != next_checksum
+        prev_record.checksum != Some(checksum)
     }
 
     /// Set the index checksum for the next build.
@@ -135,9 +154,9 @@ impl StateManager {
         self.next.bulk_map = Self::fast_get_next_file_state_map(paths, &self.curr.bulk_map);
     }
 
-    pub fn fast_set_next_static_file_state_and_check_if_changed(
+    pub fn fast_set_next_static_file_state_and_check_if_changed<P: AsRef<Path>>(
         &mut self,
-        path: impl AsRef<Path>,
+        path: P,
         key: PathBuf,
     ) -> Result<bool> {
         let curr_file_state = self.curr.static_map.get(&key);
@@ -186,18 +205,12 @@ impl StateManager {
 
     /// Returns keys that should be deleted, i.e. ones that existed
     /// in the previous build but weren't seen in the next..
-    pub fn get_keys_to_delete(&self) -> Vec<String> {
-        if self.curr.content_map.is_empty() {
-            return vec![];
-        }
-        let map_keys: HashSet<_> = self.curr.content_map.keys().collect();
-        let changed_keys: HashSet<_> = self.next.content_map.keys().collect();
-        // Keys in the old state but not in the current run = deleted pages
-        map_keys
-            .difference(&changed_keys)
-            .copied()
-            .cloned()
-            .collect()
+    pub fn get_paths_to_delete(&self) -> impl Iterator<Item = &Path> {
+        self.curr
+            .content_map
+            .keys()
+            .filter(|&path| !self.next.content_map.contains_key(path))
+            .map(PathBuf::as_path)
     }
 
     /// Write to state file and commit changes.
