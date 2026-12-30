@@ -2,20 +2,20 @@ use anyhow::Result;
 use serde::Serialize;
 use tera::{Context, Tera};
 
-use crate::page::{Page, PartialPage};
+use crate::page::Page;
 
 #[derive(Default, Debug, Serialize)]
 pub struct PageBundle {
-    pages: Vec<PartialPage>,
+    pages: Vec<Page>,
 }
 
 impl PageBundle {
-    pub fn pages(&self) -> &[PartialPage] {
+    pub fn pages(&self) -> &[Page] {
         &self.pages
     }
 
     pub fn add_page(&mut self, page: Page) -> &mut Self {
-        self.pages.push(page.into());
+        self.pages.push(page);
         self
     }
 
@@ -49,6 +49,7 @@ impl PageBundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum::Checksum;
     use crate::page::PageFrontMatter;
 
     fn page(slug: &str, date: Option<&str>) -> Page {
@@ -57,7 +58,7 @@ mod tests {
             fm["date"] = date.into();
         }
         let fm: PageFrontMatter = serde_json::from_value(fm).unwrap();
-        Page::try_from_front_matter(fm, "").unwrap()
+        Page::try_from_front_matter(fm, "", Checksum::from_data(""), "").unwrap()
     }
 
     #[test]
@@ -70,7 +71,7 @@ mod tests {
             .add_page(page("a-tie", Some("2026-01-01")))
             .add_page(page("newest", Some("2026-11-26")));
         bundle.sort_pages();
-        let slugs: Vec<_> = bundle.pages().iter().map(PartialPage::slug).collect();
+        let slugs: Vec<_> = bundle.pages().iter().map(Page::slug).collect();
         assert_eq!(slugs, ["newest", "a-tie", "b-tie", "older", "undated"]);
     }
 }

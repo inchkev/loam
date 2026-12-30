@@ -79,15 +79,15 @@ impl ShortcodeManager {
         ShortcodeManager { tera: Some(tera) }
     }
 
-    pub fn render_shortcodes(&self, content: String) -> TeraResult<String> {
+    pub fn render_shortcodes(&self, content: &str) -> TeraResult<String> {
         // No shortcodes templates defined
         let Some(ref tera) = self.tera else {
-            return Ok(content);
+            return Ok(content.into());
         };
         // No shortcodes found in `content`
-        if !SHORTCODE_REGEX.is_match(&content) {
-            return Ok(content);
+        if !SHORTCODE_REGEX.is_match(content) {
+            return Ok(content.into());
         }
-        tera.render_str(&content, &Context::new(), false)
+        tera.render_str(content, &Context::new(), false)
     }
 }

@@ -19,7 +19,7 @@ use tera::{Context, Tera};
 use crate::checksum::Checksum;
 use crate::config::Config;
 use crate::minify::maybe_write_minified;
-use crate::page::{Page, PageFrontMatter};
+use crate::page::{Page, PageBodyHtml, PageContext, PageFrontMatter};
 use crate::page_bundle::PageBundle;
 use crate::shortcode::ShortcodeManager;
 use crate::state::StateManager;
@@ -110,7 +110,7 @@ fn load_syntax_theme<P: AsRef<Path>>(theme: &str, theme_path: P, output_path: P)
     Ok(())
 }
 
-fn markdown_to_body_html(markdown: &str, options: &markdown::Options) -> (String, bool) {
+fn markdown_to_page_body_html(markdown: &str, options: &markdown::Options) -> PageBodyHtml {
     let html = markdown::to_html_with_options(markdown, options).unwrap();
     let html_document = kuchikiki::parse_html().one(html);
 
@@ -121,10 +121,13 @@ fn markdown_to_body_html(markdown: &str, options: &markdown::Options) -> (String
     html::add_id_to_headings(&html_document);
 
     // Get just what's inside the <body> tag
-    let body_content: String = html::get_body_children_of_document(&html_document)
+    let content: String = html::get_body_children_of_document(&html_document)
         .map(|nr| nr.to_string())
         .collect();
-    (body_content.trim().to_owned(), has_code_blocks)
+    PageBodyHtml {
+        content: content.trim().to_owned(),
+        has_code_blocks,
+    }
 }
 
 /// - copy referenced images to output directory
@@ -168,12 +171,6 @@ fn postprocess_html<P: AsRef<Path>, Q: AsRef<Path>, R: AsRef<Path>>(
     // Re-join
     let rejoined_html = format!("{}{}{}", &html[..start], new_body, &html[end..]);
     Ok((rejoined_html, copied_images))
-}
-
-struct PageJob {
-    page: Page,
-    content: String,
-    checksum: Checksum,
 }
 
 pub struct Website {
@@ -281,7 +278,7 @@ impl Website {
 
         let mut seen_page_url_paths = HashMap::new();
 
-        let mut all_pages = Vec::<PageJob>::new();
+        let mut all_pages = Vec::<Page>::new();
         for path in glob(self.content_path.join("*.md").to_string_lossy().as_ref())?
             .filter_map(std::result::Result::ok)
         {
@@ -304,7 +301,7 @@ impl Website {
                 continue;
             };
 
-            let page_front_matter =
+            let front_matter =
                 match serde_path_to_error::deserialize::<_, PageFrontMatter>(&front_matter_data) {
                     Ok(fm) => fm,
                     Err(e) => {
@@ -315,12 +312,17 @@ impl Website {
                         continue;
                     }
                 };
-            if page_front_matter.draft() && !self.config.include_drafts {
+            if front_matter.draft() && !self.config.include_drafts {
                 // println!("skipped (draft)");
                 continue;
             }
 
-            let page = match Page::try_from_front_matter(page_front_matter, &path) {
+            let page = match Page::try_from_front_matter(
+                front_matter,
+                parsed_file.content,
+                Checksum::from_data(file_contents),
+                &path,
+            ) {
                 Ok(page) => page,
                 Err(e) => {
                     eprintln!("cannot create page from {}:\n{e}", path.to_string_lossy());
@@ -341,33 +343,28 @@ impl Website {
                     entry.insert(page_url_path.to_string());
                 }
             }
-
-            all_pages.push(PageJob {
-                page,
-                content: parsed_file.content,
-                checksum: Checksum::from_data(file_contents),
-            });
+            all_pages.push(page);
         }
 
         // Phase 2 (serial):
         // - filter only pages that need to be rebuilt
-        let page_jobs = all_pages
+        let stale_pages = all_pages
             .into_iter()
-            .filter_map(|page_job| {
-                let page_url_path = page_job.page.url_path();
+            .filter_map(|page| {
+                let page_url_path = page.url_path();
                 let should_rebuild = if let Some(sm) = &mut self.state_manager {
-                    sm.set_checksum(page_url_path.to_string(), page_job.checksum);
+                    sm.set_checksum(page_url_path.to_string(), page.checksum());
                     sm.should_rebuild(page_url_path)
                 } else {
                     true
                 };
                 // Skip if page does not need to be rebuilt
                 if !should_rebuild {
-                    page_bundle.add_page(page_job.page);
+                    page_bundle.add_page(page);
                     // println!("skipped (no changes)");
                     return None;
                 }
-                Some(page_job)
+                Some(page)
             })
             .collect::<Vec<_>>();
 
@@ -394,14 +391,9 @@ impl Website {
         let tera = &self.tera;
         let shortcode_manager = self.shortcode_manager();
 
-        let page_build_results: Vec<(Page, Vec<String>)> = page_jobs
+        let page_build_results: Vec<(Page, Vec<String>)> = stale_pages
             .into_par_iter()
-            .map(|page_job| -> Result<(Page, Vec<String>)> {
-                let PageJob {
-                    mut page,
-                    content: markdown,
-                    checksum: _,
-                } = page_job;
+            .map(|page| -> Result<(Page, Vec<String>)> {
                 let result_inner = (|| -> Result<Vec<String>> {
                     let mut logs: Vec<String> = vec![];
 
@@ -428,13 +420,14 @@ impl Website {
 
                     // Markdown -> HTML pipeline:
                     // 1. Process shortcodes in markdown.
-                    let markdown: String = match shortcode_manager.render_shortcodes(markdown) {
+                    let markdown: String = match shortcode_manager.render_shortcodes(&page.source())
+                    {
                         Ok(markdown) => markdown,
                         Err(e) => {
                             return Err(e).with_context(|| {
                                 format!(
                                     "cannot render shortcodes in {}",
-                                    page.content_path().display()
+                                    page.source_path().display()
                                 )
                             });
                         }
@@ -442,13 +435,9 @@ impl Website {
                     // 2. Convert processed markdown to HTML. Because `markdown-rs`
                     // outputs a full HTML page, we grab only its <body> content
                     // before passing it to Tera.
-                    let (body_contents, has_code_blocks) =
-                        markdown_to_body_html(&markdown, &markdown_options());
-                    // Set some page metadata.
-                    page.set_content(body_contents)
-                        .set_has_code_block(has_code_blocks);
+                    let page_body_html = markdown_to_page_body_html(&markdown, &markdown_options());
                     // 3. Render ("bake") the HTML contents into a full-formed page.
-                    let rendered_page = page.parbake(tera)?;
+                    let rendered_page = PageContext::new(&page, page_body_html).parbake(tera)?;
                     // 4. Perform some post-processing on the HTML page.
                     let (rendered_page, copied_images) = match postprocess_html(
                         rendered_page,

@@ -6,6 +6,8 @@ use chrono::naive::NaiveDate;
 use serde::{Deserialize, Serialize};
 use tera::{Context, Tera};
 
+use crate::checksum::Checksum;
+
 fn try_get_slug_from_path<P: AsRef<Path>>(path: P) -> Option<String> {
     let stem = path.as_ref().file_stem()?.to_str()?;
     let (_date, slug) = stem.split_once('_')?;
@@ -42,30 +44,35 @@ impl PageFrontMatter {
 #[derive(Debug, Serialize)]
 pub struct Page {
     slug: Box<str>,
-    content: Option<Box<str>>,
     title: Option<Box<str>>,
     description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
+    draft: bool,
+    extra: HashMap<Box<str>, serde_json::Value>,
     #[serde(rename = "path")]
     url_path: Box<str>,
     #[serde(skip)]
-    content_path: PathBuf,
-    has_code_block: bool,
-    draft: bool,
-    extra: HashMap<Box<str>, serde_json::Value>,
+    source_path: PathBuf,
+    /// Raw markdown source
+    #[serde(skip)]
+    source: Box<str>,
+    #[serde(skip)]
+    checksum: Checksum,
 }
 
 impl Page {
     pub fn try_from_front_matter<P: AsRef<Path>>(
         front_matter: PageFrontMatter,
-        file_path: P,
+        source: impl Into<Box<str>>,
+        checksum: Checksum,
+        path: P,
     ) -> Result<Self> {
         let raw_slug = {
             if let Some(slug) = front_matter.slug() {
                 slug.to_owned()
             } else {
-                try_get_slug_from_path(&file_path).ok_or(anyhow!("No slug found"))?
+                try_get_slug_from_path(&path).ok_or(anyhow!("No slug found"))?
             }
         };
         let slug = slug_intl::slugify(&raw_slug);
@@ -74,82 +81,61 @@ impl Page {
         }
         Ok(Self {
             slug: slug.clone().into(),
-            content: None,
             title: front_matter.title,
             description: front_matter.description,
             date: front_matter.date,
             updated: front_matter.updated,
-            url_path: format!("{slug}/").into(),
-            content_path: file_path.as_ref().to_path_buf(),
-            has_code_block: false,
             draft: front_matter.draft,
             extra: front_matter.extra,
+            url_path: format!("{slug}/").into(),
+            source_path: path.as_ref().to_path_buf(),
+            source: source.into(),
+            checksum,
         })
     }
 
     pub fn slug(&self) -> &str {
         &self.slug
     }
-
+    pub fn date(&self) -> Option<NaiveDate> {
+        self.date
+    }
     pub fn url_path(&self) -> &str {
         &self.url_path
     }
-
-    pub fn content_path(&self) -> &Path {
-        &self.content_path
+    pub fn source_path(&self) -> &Path {
+        &self.source_path
     }
-
-    pub fn set_content(&mut self, content: impl Into<Box<str>>) -> &mut Self {
-        self.content = Some(content.into());
-        self
+    pub fn source(&self) -> &str {
+        &self.source
     }
-
-    pub fn set_has_code_block(&mut self, has_code_block: bool) -> &mut Self {
-        self.has_code_block = has_code_block;
-        self
-    }
-
-    pub fn parbake(&self, tera: &Tera) -> Result<String> {
-        let mut context = Context::new();
-        // todo: separate page type for template use
-        context.insert("page", self);
-        Ok(tera.render("page.html", &context)?)
-    }
-}
-
-impl From<Page> for PartialPage {
-    fn from(page: Page) -> Self {
-        Self {
-            slug: page.slug,
-            title: page.title,
-            description: page.description,
-            date: page.date,
-            updated: page.updated,
-            path: page.url_path,
-            draft: page.draft,
-            extra: page.extra,
-        }
+    pub fn checksum(&self) -> Checksum {
+        self.checksum
     }
 }
 
 #[derive(Debug, Serialize)]
-pub struct PartialPage {
-    slug: Box<str>,
-    title: Option<Box<str>>,
-    description: Option<Box<str>>,
-    date: Option<NaiveDate>,
-    updated: Option<NaiveDate>,
-    path: Box<str>,
-    draft: bool,
-    extra: HashMap<Box<str>, serde_json::Value>,
+pub struct PageBodyHtml {
+    pub content: String,
+    pub has_code_blocks: bool,
 }
 
-impl PartialPage {
-    pub fn date(&self) -> Option<NaiveDate> {
-        self.date
+#[derive(Debug, Serialize)]
+pub struct PageContext<'a> {
+    #[serde(flatten)]
+    page: &'a Page,
+    #[serde(flatten)]
+    html: PageBodyHtml,
+}
+
+impl<'a> PageContext<'a> {
+    pub fn new(page: &'a Page, html: PageBodyHtml) -> Self {
+        Self { page, html }
     }
 
-    pub fn slug(&self) -> &str {
-        &self.slug
+    pub fn parbake(&self, tera: &Tera) -> Result<String> {
+        let mut context = Context::new();
+        context.insert("page", self);
+        Ok(tera.render("page.html", &context)?)
     }
 }

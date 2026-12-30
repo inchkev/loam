@@ -60,5 +60,5 @@ Ok(Value::safe_string(&to_html(&markdown)))
 - Keep blank lines and indentation out of the list HTML (`{%-`), or Markdown can turn it into a code block.
 - `SHORTCODE_REGEX` must also match plain variables.
 - The filter needs the Tera instance that holds the shortcodes.
-- Use this only for `index.html`. `page.html` needs `has_code_block` before the body renders.
+- Use this only for `index.html`. `page.html` needs `has_code_blocks` before the body renders.
 - Shortcodes are for any page. Passed variables are for one template.
