@@ -10,13 +10,13 @@ pub struct PageBundle {
 }
 
 impl PageBundle {
-    pub fn pages(&self) -> &[Page] {
-        &self.pages
-    }
-
     pub fn add_page(&mut self, page: Page) -> &mut Self {
         self.pages.push(page);
         self
+    }
+
+    pub fn pages(&self) -> &[Page] {
+        &self.pages
     }
 
     pub fn sort_pages(&mut self) {

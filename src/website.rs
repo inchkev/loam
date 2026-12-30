@@ -237,45 +237,7 @@ impl Website {
             .get_or_init(|| ShortcodeManager::new(&self.template_path))
     }
 
-    #[allow(clippy::too_many_lines)]
-    pub fn bake(&mut self, build_time: Option<&str>) -> Result<()> {
-        // Ensure output directory exists
-        let output_existed = self.output_path.exists();
-        fs::create_dir_all(&self.output_path)?;
-        if !output_existed {
-            if let Some(sm) = &mut self.state_manager {
-                println!("Output directory missing, full rebuild required...");
-                sm.reset();
-            }
-        }
-
-        // Check if any files that can trigger a full rebuild have changed
-        let full_rebuild_paths: Vec<PathBuf> = FULL_REBUILD_GLOBS
-            .iter()
-            .flat_map(|pattern| {
-                glob(pattern)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|p| p.ok().filter(|p| p.is_file()))
-            })
-            .collect();
-        let should_full_rebuild = match &mut self.state_manager {
-            Some(sm) => sm.fast_set_next_bulk_and_check_if_changed(full_rebuild_paths),
-            None => true,
-        };
-        if should_full_rebuild {
-            println!("Full rebuild required...");
-        }
-
-        let mut page_bundle = PageBundle::default();
-
-        // Build articles in four phases.
-
-        // Phase 1 (sequential):
-        // - read file
-        // - parse front matter
-        // - detect conflicts
-
+    fn load_content_pages(&self) -> Result<Vec<Page>> {
         let mut seen_page_url_paths = HashMap::new();
 
         let mut all_pages = Vec::<Page>::new();
@@ -346,25 +308,67 @@ impl Website {
             all_pages.push(page);
         }
 
-        // Phase 2 (serial):
+        Ok(all_pages)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    pub fn bake(&mut self, build_time: Option<&str>) -> Result<()> {
+        // Ensure output directory exists
+        let output_existed = self.output_path.exists();
+        fs::create_dir_all(&self.output_path)?;
+        if !output_existed {
+            if let Some(sm) = &mut self.state_manager {
+                println!("Output directory missing, full rebuild required...");
+                sm.reset();
+            }
+        }
+
+        // Check if any files that can trigger a full rebuild have changed
+        let full_rebuild_paths: Vec<PathBuf> = FULL_REBUILD_GLOBS
+            .iter()
+            .flat_map(|pattern| {
+                glob(pattern)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| p.ok().filter(|p| p.is_file()))
+            })
+            .collect();
+        let should_full_rebuild = match &mut self.state_manager {
+            Some(sm) => sm.fast_set_next_bulk_and_check_if_changed(full_rebuild_paths),
+            None => true,
+        };
+        if should_full_rebuild {
+            println!("Full rebuild required...");
+        }
+
+        let mut page_bundle = PageBundle::default();
+
+        // Build articles in three phases.
+
+        // Phase 1 (sequential):
+        // - read file
+        // - parse front matter
+        // - detect conflicts
+        let all_pages = self.load_content_pages()?;
+        // Linking, more steps here in future, etc
+        for page in all_pages {
+            page_bundle.add_page(page);
+        }
+        page_bundle.sort_pages();
+
+        // Phase 2 (sequential):
         // - filter only pages that need to be rebuilt
-        let stale_pages = all_pages
-            .into_iter()
-            .filter_map(|page| {
+        let stale_pages = page_bundle
+            .pages()
+            .iter()
+            .filter(|page| {
                 let page_url_path = page.url_path();
-                let should_rebuild = if let Some(sm) = &mut self.state_manager {
+                if let Some(sm) = &mut self.state_manager {
                     sm.set_checksum(page_url_path.to_string(), page.checksum());
                     sm.should_rebuild(page_url_path)
                 } else {
                     true
-                };
-                // Skip if page does not need to be rebuilt
-                if !should_rebuild {
-                    page_bundle.add_page(page);
-                    // println!("skipped (no changes)");
-                    return None;
                 }
-                Some(page)
             })
             .collect::<Vec<_>>();
 
@@ -391,9 +395,9 @@ impl Website {
         let tera = &self.tera;
         let shortcode_manager = self.shortcode_manager();
 
-        let page_build_results: Vec<(Page, Vec<String>)> = stale_pages
+        let page_build_logs: Vec<Vec<String>> = stale_pages
             .into_par_iter()
-            .map(|page| -> Result<(Page, Vec<String>)> {
+            .map(|page| -> Result<Vec<String>> {
                 let result_inner = (|| -> Result<Vec<String>> {
                     let mut logs: Vec<String> = vec![];
 
@@ -420,37 +424,29 @@ impl Website {
 
                     // Markdown -> HTML pipeline:
                     // 1. Process shortcodes in markdown.
-                    let markdown: String = match shortcode_manager.render_shortcodes(&page.source())
-                    {
-                        Ok(markdown) => markdown,
-                        Err(e) => {
-                            return Err(e).with_context(|| {
-                                format!(
-                                    "cannot render shortcodes in {}",
-                                    page.source_path().display()
-                                )
-                            });
-                        }
-                    };
+                    let markdown: String = shortcode_manager
+                        .render_shortcodes(page.source())
+                        .with_context(|| {
+                            format!(
+                                "cannot render shortcodes in {}",
+                                page.source_path().display()
+                            )
+                        })?;
+
                     // 2. Convert processed markdown to HTML. Because `markdown-rs`
                     // outputs a full HTML page, we grab only its <body> content
                     // before passing it to Tera.
                     let page_body_html = markdown_to_page_body_html(&markdown, &markdown_options());
                     // 3. Render ("bake") the HTML contents into a full-formed page.
-                    let rendered_page = PageContext::new(&page, page_body_html).parbake(tera)?;
+                    let rendered_page = PageContext::new(page, page_body_html).parbake(tera)?;
                     // 4. Perform some post-processing on the HTML page.
-                    let (rendered_page, copied_images) = match postprocess_html(
+                    let (postprocessed_rendered_page, copied_images) = postprocess_html(
                         rendered_page,
                         &page_dir,
                         &self.content_path,
                         &self.static_path,
-                    ) {
-                        Ok(result) => result,
-                        Err(e) => {
-                            return Err(e)
-                                .with_context(|| format!("cannot postprocess {}", page.slug()));
-                        }
-                    };
+                    )
+                    .with_context(|| format!("cannot postprocess {}", page.slug()))?;
                     for copied_image in &copied_images {
                         logs.push(format!(
                             "  COPY {}",
@@ -459,7 +455,7 @@ impl Website {
                     }
                     // 5. Create the index.html file!
                     let output_path = page_dir.join("index.html");
-                    fs::write(&output_path, rendered_page)?;
+                    fs::write(&output_path, postprocessed_rendered_page)?;
 
                     logs.push(format!("  WRITE {}", output_path.to_string_lossy()));
 
@@ -478,25 +474,18 @@ impl Website {
                     Ok(logs)
                 })();
 
-                match result_inner {
-                    Ok(logs) => Ok((page, logs)),
-                    Err(e) => Err(e.context(format!("cannot build {}", page.slug()))),
-                }
+                result_inner.with_context(|| format!("cannot build {}", page.slug()))
             })
             .collect::<Result<_>>()?;
 
-        // Phase 4 (sequential):
-        // - print collected logs
-        // - push successfully built pages to page bundle
-        for (page, logs) in page_build_results {
-            page_bundle.add_page(page);
+        // Print the logs from Phase 3.
+        for logs in page_build_logs {
             for l in &logs {
                 println!("{l}");
             }
         }
 
         // Build home page (index).
-        page_bundle.sort_pages();
         let index_checksum = Checksum::from_data(&serde_json::to_string(&page_bundle.pages())?);
         let should_rebuild_index = if let Some(sm) = &mut self.state_manager {
             sm.set_index_checksum(index_checksum);
