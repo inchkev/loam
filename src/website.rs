@@ -171,9 +171,9 @@ fn postprocess_html<P: AsRef<Path>, Q: AsRef<Path>, R: AsRef<Path>>(
 }
 
 struct PageJob {
-    path: PathBuf,
     page: Page,
     content: String,
+    checksum: Checksum,
 }
 
 pub struct Website {
@@ -272,16 +272,16 @@ impl Website {
 
         let mut page_bundle = PageBundle::default();
 
-        // Build articles in three phases.
+        // Build articles in four phases.
 
         // Phase 1 (sequential):
         // - read file
         // - parse front matter
-        // - decide whether or not it needs to be rebuilt
+        // - detect conflicts
 
-        let mut page_jobs = Vec::new();
-        let mut seen_page_slugs = HashMap::new();
+        let mut seen_page_url_paths = HashMap::new();
 
+        let mut all_pages = Vec::<PageJob>::new();
         for path in glob(self.content_path.join("*.md").to_string_lossy().as_ref())?
             .filter_map(std::result::Result::ok)
         {
@@ -327,48 +327,56 @@ impl Website {
                     continue;
                 }
             };
-            let page_slug = page.slug();
-            let page_path = page.path();
-            match seen_page_slugs.entry(caseless::default_case_fold_str(page_slug)) {
+            let page_url_path = page.url_path();
+            match seen_page_url_paths.entry(caseless::default_case_fold_str(page_url_path)) {
                 Entry::Occupied(other) => {
                     eprintln!(
-                        "cannot build {}:\nslug \"{page_slug}\" conflicts with slug \"{}\" of another page",
+                        "cannot build {}:\nurlpath \"{page_url_path}\" conflicts with urlpath \"{}\" of another page",
                         path.display(),
                         other.get(),
                     );
                     continue;
                 }
                 Entry::Vacant(entry) => {
-                    entry.insert(page_slug.to_string());
+                    entry.insert(page_url_path.to_string());
                 }
             }
 
-            let file_checksum = Checksum::from_data(&file_contents);
-            let should_rebuild = if let Some(sm) = &mut self.state_manager {
-                sm.set_checksum(page_path.to_string(), file_checksum);
-                sm.should_rebuild(page_path)
-            } else {
-                true
-            };
-            // Skip if page does not need to be rebuilt
-            if !should_rebuild {
-                page_bundle.add_page(page);
-                // println!("skipped (no changes)");
-                continue;
-            }
-            page_jobs.push(PageJob {
-                path,
+            all_pages.push(PageJob {
                 page,
                 content: parsed_file.content,
+                checksum: Checksum::from_data(file_contents),
             });
         }
 
+        // Phase 2 (serial):
+        // - filter only pages that need to be rebuilt
+        let page_jobs = all_pages
+            .into_iter()
+            .filter_map(|page_job| {
+                let page_url_path = page_job.page.url_path();
+                let should_rebuild = if let Some(sm) = &mut self.state_manager {
+                    sm.set_checksum(page_url_path.to_string(), page_job.checksum);
+                    sm.should_rebuild(page_url_path)
+                } else {
+                    true
+                };
+                // Skip if page does not need to be rebuilt
+                if !should_rebuild {
+                    page_bundle.add_page(page_job.page);
+                    // println!("skipped (no changes)");
+                    return None;
+                }
+                Some(page_job)
+            })
+            .collect::<Vec<_>>();
+
         // Delete stale page directories
-        // Run before Phase 2: if a slug changes only in case, the old and new
+        // Run before Phase 3: if a slug changes only in case, the old and new
         // slugs could be the same directory on a case-insensitive file system.
         if let Some(sm) = &self.state_manager {
-            for slug in &sm.get_slugs_to_delete() {
-                let delete_path = self.output_path.join(slug);
+            for url_path in &sm.get_keys_to_delete() {
+                let delete_path = self.output_path.join(url_path);
                 if let Err(e) = fs::remove_dir_all(&delete_path) {
                     eprintln!("cannot delete dir {}:\n{e}", delete_path.to_string_lossy());
                     continue;
@@ -377,7 +385,7 @@ impl Website {
             }
         }
 
-        // Phase 2 (parallel):
+        // Phase 3 (parallel):
         // - build pages that need to be rebuilt
         // - write page dir (index.html, copied images)
         // - delete stale files in page dir
@@ -390,15 +398,15 @@ impl Website {
             .into_par_iter()
             .map(|page_job| -> Result<(Page, Vec<String>)> {
                 let PageJob {
-                    path,
                     mut page,
                     content: markdown,
+                    checksum: _,
                 } = page_job;
                 let result_inner = (|| -> Result<Vec<String>> {
                     let mut logs: Vec<String> = vec![];
 
                     // Create new page directory, or collect existing files for cleanup later
-                    let page_dir = self.output_path.join(page.path());
+                    let page_dir = self.output_path.join(page.url_path());
                     let existing_files: HashSet<OsString> = match fs::read_dir(&page_dir) {
                         Ok(entries) => entries
                             .filter_map(std::result::Result::ok)
@@ -424,7 +432,10 @@ impl Website {
                         Ok(markdown) => markdown,
                         Err(e) => {
                             return Err(e).with_context(|| {
-                                format!("cannot render shortcodes in {}", path.to_string_lossy())
+                                format!(
+                                    "cannot render shortcodes in {}",
+                                    page.content_path().display()
+                                )
                             });
                         }
                     };
@@ -485,7 +496,7 @@ impl Website {
             })
             .collect::<Result<_>>()?;
 
-        // Phase 3 (sequential):
+        // Phase 4 (sequential):
         // - print collected logs
         // - push successfully built pages to page bundle
         for (page, logs) in page_build_results {

@@ -200,15 +200,15 @@ impl StateManager {
         self.next.bulk_map = bulk_map;
     }
 
-    /// Returns page slugs that should be deleted, i.e. ones that existed
+    /// Returns keys that should be deleted, i.e. ones that existed
     /// in the previous build but weren't seen in the next..
-    pub fn get_slugs_to_delete(&self) -> Vec<String> {
+    pub fn get_keys_to_delete(&self) -> Vec<String> {
         if self.curr.content_map.is_empty() {
             return vec![];
         }
         let map_keys: HashSet<_> = self.curr.content_map.keys().collect();
         let changed_keys: HashSet<_> = self.next.content_map.keys().collect();
-        // Slugs in the old state but not in the current run = deleted pages
+        // Keys in the old state but not in the current run = deleted pages
         map_keys
             .difference(&changed_keys)
             .copied()

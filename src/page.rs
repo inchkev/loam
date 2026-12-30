@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 use chrono::naive::NaiveDate;
@@ -47,7 +47,10 @@ pub struct Page {
     description: Option<Box<str>>,
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
-    path: Box<str>,
+    #[serde(rename = "path")]
+    url_path: Box<str>,
+    #[serde(skip)]
+    content_path: PathBuf,
     has_code_block: bool,
     draft: bool,
     extra: HashMap<Box<str>, serde_json::Value>,
@@ -62,7 +65,7 @@ impl Page {
             if let Some(slug) = front_matter.slug() {
                 slug.to_owned()
             } else {
-                try_get_slug_from_path(file_path).ok_or(anyhow!("No slug found"))?
+                try_get_slug_from_path(&file_path).ok_or(anyhow!("No slug found"))?
             }
         };
         let slug = slug_intl::slugify(&raw_slug);
@@ -76,7 +79,8 @@ impl Page {
             description: front_matter.description,
             date: front_matter.date,
             updated: front_matter.updated,
-            path: format!("{slug}/").into(),
+            url_path: format!("{slug}/").into(),
+            content_path: file_path.as_ref().to_path_buf(),
             has_code_block: false,
             draft: front_matter.draft,
             extra: front_matter.extra,
@@ -87,8 +91,12 @@ impl Page {
         &self.slug
     }
 
-    pub fn path(&self) -> &str {
-        &self.path
+    pub fn url_path(&self) -> &str {
+        &self.url_path
+    }
+
+    pub fn content_path(&self) -> &Path {
+        &self.content_path
     }
 
     pub fn set_content(&mut self, content: impl Into<Box<str>>) -> &mut Self {
@@ -103,6 +111,7 @@ impl Page {
 
     pub fn parbake(&self, tera: &Tera) -> Result<String> {
         let mut context = Context::new();
+        // todo: separate page type for template use
         context.insert("page", self);
         Ok(tera.render("page.html", &context)?)
     }
@@ -116,7 +125,7 @@ impl From<Page> for PartialPage {
             description: page.description,
             date: page.date,
             updated: page.updated,
-            path: page.path,
+            path: page.url_path,
             draft: page.draft,
             extra: page.extra,
         }
