@@ -350,11 +350,11 @@ impl Website {
         // - parse front matter
         // - detect conflicts
         let all_pages = self.load_content_pages()?;
-        // Linking, more steps here in future, etc
         for page in all_pages {
             page_bundle.add_page(page);
         }
         page_bundle.sort_pages();
+        // Linking, more steps here in future, etc
 
         // Phase 2 (sequential):
         // - filter only pages that need to be rebuilt

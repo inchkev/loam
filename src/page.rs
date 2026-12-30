@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
@@ -28,7 +28,7 @@ pub struct PageFrontMatter {
     #[serde(default)]
     draft: bool,
     #[serde(flatten)]
-    extra: HashMap<Box<str>, serde_json::Value>,
+    extra: BTreeMap<Box<str>, serde_json::Value>,
 }
 
 impl PageFrontMatter {
@@ -49,7 +49,7 @@ pub struct Page {
     date: Option<NaiveDate>,
     updated: Option<NaiveDate>,
     draft: bool,
-    extra: HashMap<Box<str>, serde_json::Value>,
+    extra: BTreeMap<Box<str>, serde_json::Value>,
     #[serde(rename = "path")]
     url_path: Box<str>,
     #[serde(skip)]
