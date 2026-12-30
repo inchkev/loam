@@ -60,13 +60,13 @@ impl StateManager {
     }
 
     /// Set a page's checksum for the next build.
-    pub fn set_checksum(&mut self, slug: String, checksum: Checksum) {
-        _ = self.next.content_map.insert(slug, checksum);
+    pub fn set_checksum(&mut self, path: String, checksum: Checksum) {
+        _ = self.next.content_map.insert(path, checksum);
     }
 
     #[allow(dead_code)]
-    pub fn unset_checksum(&mut self, slug: &str) {
-        _ = self.next.content_map.remove(slug);
+    pub fn unset_checksum(&mut self, path: &str) {
+        _ = self.next.content_map.remove(path);
     }
 
     /// Returns whether or not the page should be rebuilt, when:
@@ -74,18 +74,18 @@ impl StateManager {
     /// - The page is new (not in previous state), OR
     /// - The page's content checksum differs from the previous build.
     ///
-    /// Must be called after `set_checksum` for the given slug.
-    pub fn should_rebuild(&self, slug: &str) -> bool {
+    /// Must be called after `set_checksum` for the given path.
+    pub fn should_rebuild(&self, path: &str) -> bool {
         // Full rebuild if watched files changed
         if self.bulk_has_changed() {
             return true;
         }
         // Rebuild if page is new
-        let Some(prev_checksum) = self.curr.content_map.get(slug) else {
+        let Some(prev_checksum) = self.curr.content_map.get(path) else {
             return true;
         };
         // Rebuild if page has been modified
-        let Some(next_checksum) = self.next.content_map.get(slug) else {
+        let Some(next_checksum) = self.next.content_map.get(path) else {
             return true;
         };
         prev_checksum != next_checksum

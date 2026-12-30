@@ -1,5 +1,5 @@
 {% extends "_header.html" %}
-{% block url %}{{ page.path | urlencode }}{% endblock url %}
+{% block url %}/{{ page.path | urlencode }}{% endblock url %}
 {% block og_type %}article{% endblock og_type %}
 {% block content -%}
   <main>

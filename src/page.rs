@@ -76,7 +76,7 @@ impl Page {
             description: front_matter.description,
             date: front_matter.date,
             updated: front_matter.updated,
-            path: format!("/{slug}/").into(),
+            path: format!("{slug}/").into(),
             has_code_block: false,
             draft: front_matter.draft,
             extra: front_matter.extra,
@@ -132,7 +132,6 @@ pub struct PartialPage {
     updated: Option<NaiveDate>,
     path: Box<str>,
     draft: bool,
-    #[serde(flatten)]
     extra: HashMap<Box<str>, serde_json::Value>,
 }
 

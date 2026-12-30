@@ -328,6 +328,7 @@ impl Website {
                 }
             };
             let page_slug = page.slug();
+            let page_path = page.path();
             match seen_page_slugs.entry(caseless::default_case_fold_str(page_slug)) {
                 Entry::Occupied(other) => {
                     eprintln!(
@@ -344,8 +345,8 @@ impl Website {
 
             let file_checksum = Checksum::from_data(&file_contents);
             let should_rebuild = if let Some(sm) = &mut self.state_manager {
-                sm.set_checksum(page_slug.to_string(), file_checksum);
-                sm.should_rebuild(page_slug)
+                sm.set_checksum(page_path.to_string(), file_checksum);
+                sm.should_rebuild(page_path)
             } else {
                 true
             };
@@ -369,10 +370,10 @@ impl Website {
             for slug in &sm.get_slugs_to_delete() {
                 let delete_path = self.output_path.join(slug);
                 if let Err(e) = fs::remove_dir_all(&delete_path) {
-                    eprintln!("cannot delete dir {}/:\n{e}", delete_path.to_string_lossy());
+                    eprintln!("cannot delete dir {}:\n{e}", delete_path.to_string_lossy());
                     continue;
                 }
-                println!("DELETE {}/", delete_path.to_string_lossy());
+                println!("DELETE {}", delete_path.to_string_lossy());
             }
         }
 
@@ -397,7 +398,7 @@ impl Website {
                     let mut logs: Vec<String> = vec![];
 
                     // Create new page directory, or collect existing files for cleanup later
-                    let page_dir = self.output_path.join(page.slug());
+                    let page_dir = self.output_path.join(page.path());
                     let existing_files: HashSet<OsString> = match fs::read_dir(&page_dir) {
                         Ok(entries) => entries
                             .filter_map(std::result::Result::ok)
