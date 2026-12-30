@@ -32,7 +32,7 @@ fn main() -> Result<()> {
 
     let mut site = Website::init("", "config.toml", args)?;
     let build_time = Utc::now().with_timezone(&site.time_zone()).to_rfc2822();
-    site.bake(Some(&build_time))?;
+    site.bake(&build_time)?;
 
     println!("Done in {:.2?}", start.elapsed());
 

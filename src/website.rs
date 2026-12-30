@@ -312,7 +312,7 @@ impl Website {
     }
 
     #[allow(clippy::too_many_lines)]
-    pub fn bake(&mut self, build_time: Option<&str>) -> Result<()> {
+    pub fn bake(&mut self, build_time: &str) -> Result<()> {
         // Ensure output directory exists
         let output_existed = self.output_path.exists();
         fs::create_dir_all(&self.output_path)?;
