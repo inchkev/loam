@@ -22,7 +22,7 @@ use crate::page_source::PageSource;
 use crate::shortcode::ShortcodeManager;
 use crate::site_tree::SiteTree;
 use crate::state::StateManager;
-use crate::{html, Args, FULL_REBUILD_GLOBS};
+use crate::{Args, FULL_REBUILD_GLOBS, html};
 
 // Default directory/file names
 const CONTENT_DIR: &str = "content";
@@ -304,11 +304,12 @@ impl Website {
         // Ensure output directory exists
         let output_existed = self.output_path.exists();
         fs::create_dir_all(&self.output_path)?;
-        if !output_existed && state_cache_exists {
-            if let Some(sm) = &mut self.state_manager {
-                println!("Output directory missing, full rebuild required...");
-                sm.reset();
-            }
+        if !output_existed
+            && state_cache_exists
+            && let Some(sm) = &mut self.state_manager
+        {
+            println!("Output directory missing, full rebuild required...");
+            sm.reset();
         }
 
         // Check if any files that can trigger a full rebuild have changed
@@ -427,7 +428,7 @@ impl Website {
                         outputs.push(page.output_dir().join("index.html"));
 
                         logs.push(format!(
-                            "  WRITE {} ({page_layout})",
+                            "WRITE {} ({page_layout})",
                             output_path.to_string_lossy()
                         ));
                         Ok((page, outputs, logs))

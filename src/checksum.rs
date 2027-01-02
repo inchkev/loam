@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
 use anyhow::Result;
-use base64::engine::general_purpose;
 use base64::Engine as _;
+use base64::engine::general_purpose;
 use digest_io::IoWrapper;
 use glob::glob;
 use rayon::prelude::*;

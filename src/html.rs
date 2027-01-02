@@ -5,10 +5,10 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use anyhow::Result;
+use kuchikiki::NodeRef;
 use kuchikiki::iter::Siblings;
 use kuchikiki::traits::TendrilSink;
-use kuchikiki::NodeRef;
-use markup5ever::{local_name, namespace_url, ns, QualName};
+use markup5ever::{QualName, local_name, namespace_url, ns};
 use syntect::html::{ClassStyle, ClassedHTMLGenerator};
 use syntect::util::LinesWithEndings;
 
@@ -194,12 +194,12 @@ pub fn update_references_section(document: &NodeRef) {
         }
 
         // Remove trailing space before backref if it exists
-        if let Some(prev_sibling) = backref_node.previous_sibling() {
-            if let Some(prev_text) = prev_sibling.as_text() {
-                let mut prev_text = prev_text.borrow_mut();
-                if prev_text.ends_with(' ') {
-                    *prev_text = prev_text.trim_end().into();
-                }
+        if let Some(prev_sibling) = backref_node.previous_sibling()
+            && let Some(prev_text) = prev_sibling.as_text()
+        {
+            let mut prev_text = prev_text.borrow_mut();
+            if prev_text.ends_with(' ') {
+                *prev_text = prev_text.trim_end().into();
             }
         }
 

@@ -45,4 +45,3 @@ fn main() -> Result<()> {
 // todos:
 // - resource preloading filters
 // - migrate use of chrono to jiff/time
-// - upgrade to rust 2024

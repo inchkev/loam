@@ -9,8 +9,8 @@ use gray_matter::ParsedEntity;
 use serde::Deserialize;
 
 fn yaml_matter() -> &'static gray_matter::Matter<gray_matter::engine::YAML> {
-    use gray_matter::engine::YAML;
     use gray_matter::Matter;
+    use gray_matter::engine::YAML;
     static MATTER: LazyLock<Matter<YAML>> = LazyLock::new(Matter::<YAML>::new);
     &MATTER
 }

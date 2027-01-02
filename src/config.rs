@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use chrono_tz::Tz;
 use serde::Deserialize;
 use url::{Position, Url};
