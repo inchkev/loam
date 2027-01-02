@@ -1,10 +1,14 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Result, anyhow};
-use chrono_tz::Tz;
+use anyhow::{Result, anyhow, bail};
+use jiff::tz::TimeZone;
 use serde::Deserialize;
 use url::{Position, Url};
+
+fn default_time_zone() -> TimeZone {
+    TimeZone::UTC
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,8 +19,8 @@ pub struct Config {
     pub author: String,
     #[serde(skip)]
     pub domain: String,
-    #[serde(default)]
-    pub time_zone: Tz,
+    #[serde(default = "default_time_zone", with = "jiff::fmt::serde::tz::required")]
+    pub time_zone: TimeZone,
     #[serde(default)]
     pub include_drafts: bool,
     #[serde(default)]
@@ -54,6 +58,12 @@ impl Config {
         base_url_raw[..Position::AfterPath]
             .trim_end_matches('/')
             .clone_into(&mut config.base_url);
+        // jiff also accepts fixed offsets and POSIX time zones, but the
+        // `date` template filter from `tera-contrib` requires an IANA name.
+        // See https://docs.rs/tera-contrib/latest/tera_contrib/dates/fn.date.html
+        if config.time_zone.iana_name().is_none() {
+            bail!("config: time_zone must be an IANA time zone name");
+        }
         Ok(config)
     }
 }

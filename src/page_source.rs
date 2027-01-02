@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use anyhow::{Context as _, Result};
-use chrono::naive::NaiveDate;
 use gray_matter::ParsedEntity;
+use jiff::civil::Date;
 use serde::Deserialize;
 
 fn yaml_matter() -> &'static gray_matter::Matter<gray_matter::engine::YAML> {
@@ -19,8 +19,8 @@ fn yaml_matter() -> &'static gray_matter::Matter<gray_matter::engine::YAML> {
 pub struct FrontMatter {
     pub title: Option<Box<str>>,
     pub description: Option<Box<str>>,
-    pub date: Option<NaiveDate>,
-    pub updated: Option<NaiveDate>,
+    pub date: Option<Date>,
+    pub updated: Option<Date>,
     pub slug: Option<Box<str>>,
     #[serde(default)]
     pub draft: bool,

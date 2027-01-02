@@ -18,7 +18,7 @@ mostly defined in the site configuration.
 | `site.title`       | String        | Site title.                                                                                                                               |
 | `site.author`      | String        | Site author.                                                                                                                              |
 | `site.index`       | Array\<Page\> | Flat child index of all the pages.                                                                                                        |
-| `site.time_zone`   | Tz            | Time zone as a valid IANA time zone name / tz identifier / zoneinfo name.                                                                 |
+| `site.time_zone`   | TimeZone      | Time zone as a valid IANA time zone name / tz identifier / zoneinfo name.                                                                 |
 | `site.has_sitemap` | bool          | Whether the site has a sitemap at `/sitemap.xml`.                                                                                         |
 | `site.build_time`  | String        |                                                                                                                                           |
 
@@ -31,8 +31,8 @@ defined in a content file’s front matter, derived from the content’s file lo
 | `page.content`         | String                 | The HTML content                                                                                                            |
 | `page.title`           | String                 | Page title<br><br>Taken from front matter if set, or fallback to `page.slug`                                                |
 | `page.slug`            | String                 | Page slug<br><br>Taken from the front matter if set, or derived from the file name                                          |
-| `page.date`            | NaiveDate              | Taken from the front matter if set, file prefix, or empty                                                                   |
-| `page.updated`         | NaiveDate              | Taken from the front-matter if set, or empty                                                                                |
+| `page.date`            | Date                   | Taken from the front matter if set, file prefix, or empty                                                                   |
+| `page.updated`         | Date                   | Taken from the front-matter if set, or empty                                                                                |
 | `page.description`     | String                 | Page description<br><br>Taken from the front matter if set.                                                                 |
 | `page.path`            | String                 | Logical path derived from the content path, as a relative path from the output directory, i.e. `""` (root), `"page/hello/"` |
 | `page.tags`            | Array\<String\>        |                                                                                                                             |
@@ -48,8 +48,8 @@ defined in a content file’s front matter, derived from the content’s file lo
 | -------------- | --------------- | ----------------------------------------------- |
 | `title`        | String          |                                                 |
 | `slug`         | String          | Page slug. Defaults to the file name if not set |
-| `date`         | NaiveDate       |                                                 |
-| `updated`      | NaiveDate       |                                                 |
+| `date`         | Date            |                                                 |
+| `updated`      | Date            |                                                 |
 | `description`  | String          |                                                 |
 | `layout`       | String          |                                                 |
 | `tags`         | Array\<String\> |                                                 |

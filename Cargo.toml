@@ -7,13 +7,12 @@ edition = "2024"
 anyhow = "1.0"
 base64 = "0.23.1"
 caseless = "0.2.2"
-chrono = { version = "0.4.45", features = ["serde"] }
-chrono-tz = { version = "0.10.4", features = ["serde"] }
 clap = { version = "4.5.54", features = ["derive"] }
 digest-io = "0.1"
 glob = "0.3.3"
 gray_matter = "0.3.2"
 imagesize = "0.15.0"
+jiff = { version = "1.2.0", features = ["serde"] }
 kuchikiki = "0.8.2"
 lightningcss = "1.0.0-alpha.72"
 markdown = "1.0.0"
@@ -34,7 +33,7 @@ sha2 = "0.11.3"
 slug_intl = "1.0.0"
 syntect = "5.3.0"
 tera = { version = "2.4.0", features = ["glob_fs"] }
-tera-contrib = { version = "0.3.0", default-features = false, features = ["date", "urlencode"] }
+tera-contrib = { version = "0.4.0", default-features = false, features = ["date", "urlencode"] }
 toml = "1.2.3"
 url = "2.5.9"
 walkdir = "3.1.1"

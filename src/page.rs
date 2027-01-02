@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use chrono::naive::NaiveDate;
+use jiff::civil::Date;
 use serde::Serialize;
 use tera::{Context, Tera};
 
@@ -14,8 +14,8 @@ pub struct Page {
     slug: Box<str>,
     title: Option<Box<str>>,
     description: Option<Box<str>>,
-    date: Option<NaiveDate>,
-    updated: Option<NaiveDate>,
+    date: Option<Date>,
+    updated: Option<Date>,
     draft: bool,
     extra: BTreeMap<Box<str>, serde_json::Value>,
     #[serde(rename = "path")]
@@ -32,7 +32,7 @@ impl Page {
         source: PageSource,
         url_path: impl Into<Box<str>>,
         resolved_slug: impl Into<Box<str>>,
-        resolved_date: Option<NaiveDate>,
+        resolved_date: Option<Date>,
         resolved_draft: bool,
     ) -> Self {
         Self {
@@ -52,7 +52,7 @@ impl Page {
     pub fn slug(&self) -> &str {
         &self.slug
     }
-    pub fn date(&self) -> Option<NaiveDate> {
+    pub fn date(&self) -> Option<Date> {
         self.date
     }
     pub fn source_path(&self) -> &Path {

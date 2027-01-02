@@ -1,8 +1,8 @@
 use std::time::Instant;
 
 use anyhow::Result;
-use chrono::Utc;
 use clap::Parser;
+use jiff::Timestamp;
 
 mod checksum;
 mod config;
@@ -33,7 +33,7 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let start = Instant::now();
 
-    let build_time = Utc::now();
+    let build_time = Timestamp::now();
     let mut site = Website::init("", "config.toml", build_time, args)?;
     site.bake()?;
 
@@ -44,4 +44,3 @@ fn main() -> Result<()> {
 
 // todos:
 // - resource preloading filters
-// - migrate use of chrono to jiff/time

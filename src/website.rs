@@ -5,7 +5,8 @@ use std::sync::LazyLock;
 use std::{fs, io};
 
 use anyhow::{Context as _, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff::fmt::rfc2822;
 use kuchikiki::traits::TendrilSink;
 use markdown::{CompileOptions, ParseOptions};
 use rayon::prelude::*;
@@ -38,9 +39,10 @@ static BODY_END_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*</body>")
 fn create_tera<P: AsRef<Path>>(
     template_path: P,
     config: &Config,
-    build_time: DateTime<Utc>,
+    build_time: Timestamp,
 ) -> Result<Tera> {
     let mut tera = Tera::new();
+    let local_build_time = build_time.to_zoned_datetime(config.time_zone.clone());
     // Expose site config globals
     tera.global_context().insert(
         "site",
@@ -49,9 +51,9 @@ fn create_tera<P: AsRef<Path>>(
             "domain": config.domain,
             "title": config.title,
             "author": config.author,
-            "time_zone": config.time_zone.name(),
+            "time_zone": config.time_zone.iana_name(),
             "has_sitemap": config.generate_sitemap,
-            "build_time": build_time.with_timezone(&config.time_zone).to_rfc2822(),
+            "build_time": rfc2822::to_string(&local_build_time)?,
         }),
     );
     // Register filters before loading templates
@@ -193,7 +195,7 @@ impl Website {
     pub fn init<P: AsRef<Path>, Q: AsRef<Path>>(
         path: P,
         config_path: Q,
-        build_time: DateTime<Utc>,
+        build_time: Timestamp,
         args: Args,
     ) -> Result<Self> {
         let base_path = path.as_ref().to_path_buf();

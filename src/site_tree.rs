@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use chrono::naive::NaiveDate;
+use jiff::civil::Date;
 
 use crate::page::Page;
 use crate::page_source::PageSource;
@@ -11,19 +11,19 @@ use crate::page_source::PageSource;
 const INDEX_FILE_NAME: &str = "index.md";
 const CONTENT_EXTENSION: &str = "md";
 
-// See https://docs.rs/chrono/latest/chrono/format/strftime/index.html
+// See https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications
 // TODO: dates are parsed loosely: not strictly ISO 8601 here, document!
 const DATE_PREFIX_FORMATS: [&str; 2] = ["%Y-%m-%d", "%Y%m%d"];
 
 // TODO: document this behavior
 // (maybe date, raw slug)
-fn parse_raw_segment(raw_segment: &str) -> (Option<NaiveDate>, &str) {
+fn parse_raw_segment(raw_segment: &str) -> (Option<Date>, &str) {
     let Some((prefix, suffix)) = raw_segment.split_once('_') else {
         return (None, raw_segment);
     };
     if let Some(date) = DATE_PREFIX_FORMATS
         .iter()
-        .find_map(|format| NaiveDate::parse_from_str(prefix, format).ok())
+        .find_map(|format| Date::strptime(format, prefix).ok())
     {
         return (Some(date), suffix);
     }
