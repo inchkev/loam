@@ -44,3 +44,5 @@ fn main() -> Result<()> {
 
 // todos:
 // - resource preloading filters
+// - rebuild only the pages that use a changed template
+//   (see `Tera::get_referenced_templates`. it does not cover shortcodes)
