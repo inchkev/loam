@@ -6,11 +6,14 @@ use clap::Parser;
 
 mod checksum;
 mod config;
+mod feeds;
 mod html;
+mod layouts;
 mod minify;
 mod page;
-mod page_bundle;
+mod page_source;
 mod shortcode;
+mod site_tree;
 mod state;
 mod website;
 
@@ -30,9 +33,9 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let start = Instant::now();
 
-    let mut site = Website::init("", "config.toml", args)?;
-    let build_time = Utc::now().with_timezone(&site.time_zone()).to_rfc2822();
-    site.bake(&build_time)?;
+    let build_time = Utc::now();
+    let mut site = Website::init("", "config.toml", build_time, args)?;
+    site.bake()?;
 
     println!("Done in {:.2?}", start.elapsed());
 
@@ -41,5 +44,5 @@ fn main() -> Result<()> {
 
 // todos:
 // - resource preloading filters
-// - configurable subpage structure over index -> post[]
 // - migrate use of chrono to jiff/time
+// - upgrade to rust 2024

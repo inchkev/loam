@@ -7,17 +7,14 @@
   {%- endif %}
 {%- endif %}{% endfor %}
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>{{ site.base_url }}/</loc>
-    {%- if site_updated %}
-    <lastmod>{{ site_updated }}</lastmod>
-    {%- endif %}
-    <changefreq>monthly</changefreq>
-  </url>
   {%- for page in pages %}
   <url>
     <loc>{{ site.base_url }}/{{ page.path | urlencode }}</loc>
-    {%- if page.date %}
+    {%- if page.path == "" %}
+      {%- if site_updated %}
+    <lastmod>{{ site_updated }}</lastmod>
+      {%- endif %}
+    {%- elif page.date %}
     <lastmod>{{ page.updated | default(value=page.date, boolean=true) }}</lastmod>
     {%- endif %}
   </url>

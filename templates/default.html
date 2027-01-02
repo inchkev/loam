@@ -7,5 +7,12 @@
       <h1>{{ page.title | default(value=page.slug, boolean=true) }}</h1>
       {{ page.content | safe }}
     </article>
+    {%- if page.children %}
+    <ul>
+      {%- for child in page.children | sort(attribute="date") | reverse %}
+      <li><a href="/{{ child.path | urlencode }}">{{ child.title | default(value=child.slug, boolean=true) }}</a></li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
   </main>
 {%- endblock content %}

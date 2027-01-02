@@ -21,13 +21,11 @@ struct BuildRecord {
 #[serde_as]
 #[derive(Serialize, Deserialize, Default, PartialEq)]
 #[serde(default)]
+#[allow(clippy::struct_field_names)]
 struct WebsiteState {
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(rename = "content")]
     content_map: BTreeMap<PathBuf, BuildRecord>,
-    // index.html TODO: merge with content map
-    #[serde(rename = "index")]
-    index_checksum: Option<Checksum>,
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[serde(rename = "bulk")]
     bulk_map: BTreeMap<PathBuf, FileState>,
@@ -67,13 +65,12 @@ impl StateManager {
         self.curr = WebsiteState::default();
     }
 
-    // TODO: consider merging set_content_checksum and add_content_output
-    // into a single record_content method?
     /// Set a page's checksum for the next build.
     pub fn set_content_checksum(&mut self, path: impl Into<PathBuf>, checksum: Checksum) {
         let entry = self.next.content_map.entry(path.into()).or_default();
         entry.checksum = Some(checksum);
     }
+
     pub fn add_content_output(
         &mut self,
         path: impl Into<PathBuf>,
@@ -82,6 +79,7 @@ impl StateManager {
         let entry = self.next.content_map.entry(path.into()).or_default();
         entry.outputs.insert(output_path.into());
     }
+
     /// Mark a page as unchanged for the next build.
     pub fn carry_over_content(&mut self, path: impl Into<PathBuf>) {
         let path = path.into();
@@ -105,16 +103,6 @@ impl StateManager {
         };
         // Rebuild if page has been modified
         prev_record.checksum != Some(checksum)
-    }
-
-    /// Set the index checksum for the next build.
-    pub fn set_index_checksum(&mut self, checksum: Checksum) {
-        self.next.index_checksum = Some(checksum);
-    }
-
-    /// Returns whether or not the index should be rebuilt.
-    pub fn should_rebuild_index(&self) -> bool {
-        self.bulk_has_changed() || self.curr.index_checksum != self.next.index_checksum
     }
 
     pub fn bulk_has_changed(&self) -> bool {
@@ -192,7 +180,6 @@ impl StateManager {
     /// - includes both content and static files
     ///
     /// TODO: handle case only renames and other fs quirks
-    /// TODO: handle index.html and 404.html?
     pub fn get_stale_file_paths_in_order_of_deletion(&self) -> impl Iterator<Item = &Path> {
         fn get_all_files_impl(s: &WebsiteState) -> BTreeSet<&Path> {
             let mut all_files: BTreeSet<&Path> =

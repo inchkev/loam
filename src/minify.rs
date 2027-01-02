@@ -48,7 +48,8 @@ fn try_write_minified_css(src: &Path, dest: &Path) -> Result<()> {
 fn try_write_minified_js(src: &Path, dest: &Path) -> Result<()> {
     let source_text = fs::read_to_string(src)?;
     let allocator = Allocator::default();
-    // Not a module: templates/page.html loads plain <script> tags, so top-level
+    // TODO: fix this comment
+    // Not a module: templates/default.html loads plain <script> tags, so top-level
     // names are shared globals. The mangler would rename them if we parsed as a module.
     let parsed = Parser::new(&allocator, &source_text, SourceType::script()).parse();
     if !parsed.diagnostics.is_empty() {

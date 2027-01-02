@@ -30,18 +30,18 @@ impl Checksum {
         Self(buf)
     }
 
-    /// Generate a [`Checksum`] from `[u8]` data.
-    pub fn from_data(data: impl AsRef<[u8]>) -> Self {
-        let hash = Sha256::digest(data);
-        Self::from_sha256(&hash)
-    }
-
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
         let mut hasher = IoWrapper(Sha256::new());
         let mut f = File::open(path)?;
         io::copy(&mut f, &mut hasher)?;
         let hash = hasher.0.finalize();
         Ok(Self::from_sha256(&hash))
+    }
+
+    pub fn from_serialize<T: Serialize>(value: &T) -> Result<Self> {
+        let mut hasher = IoWrapper(Sha256::new());
+        serde_json::to_writer(&mut hasher, value)?;
+        Ok(Self::from_sha256(&hasher.0.finalize()))
     }
 
     /// Generate a single [`Checksum`] for paths from `patterns`.

@@ -67,4 +67,4 @@ Any front matter fields not in this table go into `page.extra` under the same ke
     - Concept of sibling pages?
 - How to sort pages.children and more
 - How to reach tags/types
-- include raw page.source if implementing [20261226_TEST-text-mixed-with-lists](20261226_TEST-text-mixed-with-lists.md)?
+- include raw page.raw_content if implementing [20261226_TEST-text-mixed-with-lists](20261226_TEST-text-mixed-with-lists.md)?
